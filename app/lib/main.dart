@@ -3,9 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 
 // غيّر هذين السطرين بعد رفع السيرفر (يجب أن يكون الرابط https)
-const kServer = 'https://YOUR-SERVER.example.com';
-const kToken = 'CHANGE_ME_TOKEN';
-
+const kServer = 'https://ai-hub.hkufa04.workers.dev';
+const kToken = 'Haider1234#';
 void main() => runApp(const AiHubApp());
 
 class AiHubApp extends StatelessWidget {
