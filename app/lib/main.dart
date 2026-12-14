@@ -1,10 +1,12 @@
 import 'dart:convert';
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
+import 'package:image_picker/image_picker.dart';
 
-// غيّر هذين السطرين بعد رفع السيرفر (يجب أن يكون الرابط https)
 const kServer = 'https://ai-hub.hkufa04.workers.dev';
 const kToken = 'Haider1234#';
+
 void main() => runApp(const AiHubApp());
 
 class AiHubApp extends StatelessWidget {
@@ -20,7 +22,9 @@ class AiHubApp extends StatelessWidget {
 
 class Msg {
   final String role, content;
-  Msg(this.role, this.content);
+  final Uint8List? img;
+  final String? mime;
+  Msg(this.role, this.content, [this.img, this.mime]);
 }
 
 class ChatPage extends StatefulWidget {
@@ -33,31 +37,59 @@ class _ChatPageState extends State<ChatPage> {
   final _ctrl = TextEditingController();
   final _scroll = ScrollController();
   final List<Msg> _msgs = [];
-  String _provider = 'claude';
+  String _provider = 'gemini';
   bool _loading = false;
+  Uint8List? _img;
+  String _mime = 'image/jpeg';
 
   static const _names = {'claude': 'Claude', 'gemini': 'Gemini', 'llama': 'Llama (Meta)'};
 
+  Future<void> _pick() async {
+    final x = await ImagePicker()
+        .pickImage(source: ImageSource.gallery, maxWidth: 1024, imageQuality: 70);
+    if (x == null) return;
+    final b = await x.readAsBytes();
+    setState(() {
+      _img = b;
+      _mime = (b.isNotEmpty && b[0] == 0x89) ? 'image/png' : 'image/jpeg';
+    });
+  }
+
   Future<void> _send() async {
     final text = _ctrl.text.trim();
-    if (text.isEmpty || _loading) return;
+    if ((text.isEmpty && _img == null) || _loading) return;
+    final img = _img;
+    final mime = _mime;
     setState(() {
-      _msgs.add(Msg('user', text));
+      _msgs.add(Msg('user', text, img, mime));
+      _img = null;
       _loading = true;
       _ctrl.clear();
     });
     _toBottom();
     try {
+      final last = _msgs.length - 1;
+      final list = <Map<String, dynamic>>[];
+      for (var i = 0; i < _msgs.length; i++) {
+        final m = _msgs[i];
+        final empty = m.content.isEmpty;
+        final map = <String, dynamic>{
+          'role': m.role,
+          'content': empty ? (i == last ? 'صف هذه الصورة' : '[صورة]') : m.content,
+        };
+        if (i == last && m.img != null) {
+          map['image'] = base64Encode(m.img!);
+          map['mime'] = m.mime;
+        }
+        list.add(map);
+      }
       final r = await http
           .post(
             Uri.parse('$kServer/chat'),
             headers: {'content-type': 'application/json', 'x-app-token': kToken},
-            body: jsonEncode({
-              'provider': _provider,
-              'messages': _msgs.map((m) => {'role': m.role, 'content': m.content}).toList(),
-            }),
+            body: jsonEncode({'provider': _provider, 'messages': list}),
           )
-          .timeout(const Duration(seconds: 60));
+          .timeout(const Duration(seconds: 90));
       final d = jsonDecode(utf8.decode(r.bodyBytes));
       _msgs.add(Msg('assistant', r.statusCode == 200 ? d['text'] : 'خطأ: ${d['error']}'));
     } catch (e) {
@@ -110,23 +142,61 @@ class _ChatPageState extends State<ChatPage> {
                     color: me ? Colors.deepPurple.shade100 : Colors.grey.shade200,
                     borderRadius: BorderRadius.circular(14),
                   ),
-                  child: SelectableText(m.content),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (m.img != null)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 6),
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(8),
+                            child: Image.memory(m.img!, width: 180),
+                          ),
+                        ),
+                      if (m.content.isNotEmpty) SelectableText(m.content),
+                    ],
+                  ),
                 ),
               );
             },
           ),
         ),
         if (_loading) const LinearProgressIndicator(),
+        if (_img != null)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: Align(
+              alignment: Alignment.centerRight,
+              child: Stack(children: [
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(8),
+                  child: Image.memory(_img!, height: 80),
+                ),
+                Positioned(
+                  top: 0,
+                  left: 0,
+                  child: InkWell(
+                    onTap: () => setState(() => _img = null),
+                    child: const CircleAvatar(
+                      radius: 11,
+                      backgroundColor: Colors.black54,
+                      child: Icon(Icons.close, size: 14, color: Colors.white),
+                    ),
+                  ),
+                ),
+              ]),
+            ),
+          ),
         SafeArea(
           child: Padding(
             padding: const EdgeInsets.all(8),
             child: Row(children: [
+              IconButton(onPressed: _pick, icon: const Icon(Icons.image_outlined)),
               Expanded(
                 child: TextField(
                   controller: _ctrl,
                   minLines: 1,
                   maxLines: 4,
-                  onSubmitted: (_) => _send(),
                   decoration: const InputDecoration(
                       hintText: 'اكتب رسالتك...', border: OutlineInputBorder()),
                 ),
