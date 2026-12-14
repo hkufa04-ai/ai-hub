@@ -1,12 +1,19 @@
 import 'dart:convert';
 import 'dart:typed_data';
+import 'dart:io';
+import 'package:http/io_client.dart';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:image_picker/image_picker.dart';
 
 const kServer = 'https://ai-hub.hkufa04.workers.dev';
 const kToken = 'Haider1234#';
-
+http.Client _client() {
+  final c = HttpClient()
+    ..badCertificateCallback =
+        (cert, host, port) => host == 'ai-hub.hkufa04.workers.dev';
+  return IOClient(c);
+}
 void main() => runApp(const AiHubApp());
 
 class AiHubApp extends StatelessWidget {
@@ -83,7 +90,7 @@ class _ChatPageState extends State<ChatPage> {
         }
         list.add(map);
       }
-      final r = await http
+      final r = await _client()
           .post(
             Uri.parse('$kServer/chat'),
             headers: {'content-type': 'application/json', 'x-app-token': kToken},
