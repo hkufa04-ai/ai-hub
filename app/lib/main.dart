@@ -93,7 +93,7 @@ class _ChatPageState extends State<ChatPage> {
       final d = jsonDecode(utf8.decode(r.bodyBytes));
       _msgs.add(Msg('assistant', r.statusCode == 200 ? d['text'] : 'خطأ: ${d['error']}'));
     } catch (e) {
-      _msgs.add(Msg('assistant', 'تعذر الاتصال بالسيرفر'));
+      _msgs.add(Msg('assistant', 'تعذر الاتصال: $e'));
     }
     setState(() => _loading = false);
     _toBottom();
