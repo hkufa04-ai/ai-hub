@@ -10,7 +10,20 @@ const json = (obj, status = 200) =>
     headers: { ...CORS, "content-type": "application/json" },
   });
 
+const DEF = "صف هذه الصورة";
+
 async function claude(messages, env) {
+  const msgs = messages.map(m =>
+    m.image
+      ? {
+          role: m.role,
+          content: [
+            { type: "image", source: { type: "base64", media_type: m.mime || "image/jpeg", data: m.image } },
+            { type: "text", text: m.content || DEF },
+          ],
+        }
+      : { role: m.role, content: m.content }
+  );
   const r = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST",
     headers: {
@@ -18,7 +31,7 @@ async function claude(messages, env) {
       "anthropic-version": "2023-06-01",
       "content-type": "application/json",
     },
-    body: JSON.stringify({ model: "claude-sonnet-5-5", max_tokens: 1000, messages }),
+    body: JSON.stringify({ model: "claude-sonnet-5-5", max_tokens: 1000, messages: msgs }),
   });
   const d = await r.json();
   if (!r.ok) throw new Error(d.error?.message || "Claude error");
@@ -26,10 +39,12 @@ async function claude(messages, env) {
 }
 
 async function gemini(messages, env) {
-  const contents = messages.map(m => ({
-    role: m.role === "assistant" ? "model" : "user",
-    parts: [{ text: m.content }],
-  }));
+  const contents = messages.map(m => {
+    const p = [];
+    if (m.image) p.push({ inline_data: { mime_type: m.mime || "image/jpeg", data: m.image } });
+    p.push({ text: m.content || DEF });
+    return { role: m.role === "assistant" ? "model" : "user", parts: p };
+  });
   const r = await fetch(
     "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent",
     {
@@ -44,10 +59,23 @@ async function gemini(messages, env) {
 }
 
 async function llama(messages, env) {
+  const hasImg = messages.some(m => m.image);
+  const msgs = messages.map(m =>
+    m.image
+      ? {
+          role: m.role,
+          content: [
+            { type: "text", text: m.content || DEF },
+            { type: "image_url", image_url: { url: `data:${m.mime || "image/jpeg"};base64,${m.image}` } },
+          ],
+        }
+      : { role: m.role, content: m.content }
+  );
+  const model = hasImg ? "meta-llama/llama-4-scout-17b-16e-instruct" : "llama-3.3-70b-versatile";
   const r = await fetch("https://api.groq.com/openai/v1/chat/completions", {
     method: "POST",
     headers: { Authorization: `Bearer ${env.GROQ_KEY}`, "content-type": "application/json" },
-    body: JSON.stringify({ model: "llama-3.3-70b-versatile", messages, max_tokens: 1000 }),
+    body: JSON.stringify({ model, messages: msgs, max_tokens: 1000 }),
   });
   const d = await r.json();
   if (!r.ok) throw new Error(d.error?.message || "Llama error");
