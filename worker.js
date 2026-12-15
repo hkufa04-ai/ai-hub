@@ -58,8 +58,8 @@ async function gemini(messages, env) {
     {
       method: "POST",
       headers: { "x-goog-api-key": env.GEMINI_KEY, "content-type": "application/json" },
-      body: JSON.stringify({ contents }),
-    }
+      
+    }body: JSON.stringify({ contents, tools: [{ google_search: {} }] }),
   );
   const d = await readJson(r, "Gemini");
   const text = d.candidates?.[0]?.content?.parts?.map(p => p.text || "").join("") || "";
