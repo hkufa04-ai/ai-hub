@@ -12,6 +12,15 @@ const json = (obj, status = 200) =>
 
 const DEF = "صف هذه الصورة";
 
+async function readJson(r, name) {
+  const t = await r.text();
+  let d = null;
+  try { d = JSON.parse(t); } catch {}
+  if (!r.ok) throw new Error(`${name} ${r.status}: ${d?.error?.message || t.slice(0, 200) || "رد فارغ"}`);
+  if (!d) throw new Error(`${name} ${r.status}: رد غير مفهوم: ${t.slice(0, 200) || "فارغ"}`);
+  return d;
+}
+
 async function claude(messages, env) {
   const msgs = messages.map(m =>
     m.image
@@ -33,8 +42,7 @@ async function claude(messages, env) {
     },
     body: JSON.stringify({ model: "claude-sonnet-5-5", max_tokens: 1000, messages: msgs }),
   });
-  const d = await r.json();
-  if (!r.ok) throw new Error(d.error?.message || "Claude error");
+  const d = await readJson(r, "Claude");
   return d.content.map(c => c.text || "").join("");
 }
 
@@ -46,16 +54,17 @@ async function gemini(messages, env) {
     return { role: m.role === "assistant" ? "model" : "user", parts: p };
   });
   const r = await fetch(
-    "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite",
+    "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent",
     {
       method: "POST",
       headers: { "x-goog-api-key": env.GEMINI_KEY, "content-type": "application/json" },
       body: JSON.stringify({ contents }),
     }
   );
-  const d = await r.json();
-  if (!r.ok) throw new Error(d.error?.message || "Gemini error");
-  return d.candidates?.[0]?.content?.parts?.map(p => p.text).join("") || "";
+  const d = await readJson(r, "Gemini");
+  const text = d.candidates?.[0]?.content?.parts?.map(p => p.text || "").join("") || "";
+  if (!text) throw new Error("Gemini بلا نص: " + JSON.stringify(d).slice(0, 250));
+  return text;
 }
 
 async function llama(messages, env) {
@@ -77,8 +86,7 @@ async function llama(messages, env) {
     headers: { Authorization: `Bearer ${env.GROQ_KEY}`, "content-type": "application/json" },
     body: JSON.stringify({ model, messages: msgs, max_tokens: 1000 }),
   });
-  const d = await r.json();
-  if (!r.ok) throw new Error(d.error?.message || "Llama error");
+  const d = await readJson(r, "Llama");
   return d.choices[0].message.content;
 }
 
