@@ -7,7 +7,7 @@ import 'package:http/http.dart' as http;
 import 'package:image_picker/image_picker.dart';
 
 const kServer = 'https://ai-hub.hkufa04.workers.dev';
-const kToken = 'Haider1234#';
+const kToken = 'Haider123456';
 http.Client _client() {
   final c = HttpClient()
     ..badCertificateCallback =
